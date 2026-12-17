@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wartales : coop vers solo</title>
+<style>
+  :root { --gold: #d9a75f; --ink: #efe3cd; --muted: #b3a58d; --bg: #120d0a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; color: var(--ink); font: 16px/1.5 system-ui, sans-serif;
+    background: var(--bg); }
+  header { height: clamp(220px, 42vh, 440px); display: grid; place-items: end center; padding: 1rem;
+    background: linear-gradient(#0000 45%, var(--bg)), url("https://cdn.cloudflare.steamstatic.com/steam/apps/1527950/library_hero.jpg") center 25% / cover; }
+  header img { width: min(380px, 75%); filter: drop-shadow(0 4px 12px #000); }
+  main { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; text-align: center; }
+  h1 { margin: 0; font: 600 clamp(1.6rem, 5vw, 2.3rem)/1.2 Georgia, "Palatino Linotype", serif; color: var(--gold); letter-spacing: .03em; }
+  .sub { color: var(--muted); margin: .5rem 0 2rem; }
+  .drop { position: relative; display: block; padding: 2.5rem 1.5rem; cursor: pointer; background: #1d1611d9;
+    border: 1px solid #d9a75f55; border-radius: 14px; box-shadow: 0 20px 50px #0009; transition: border-color .2s, transform .2s, background .2s; }
+  .drop:hover, .drop:focus-within, .drop.over { border-color: var(--gold); background: #2a1f16e6; transform: translateY(-2px); }
+  .drop:focus-within { outline: 2px solid var(--gold); outline-offset: 3px; }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .drop strong { display: block; font: 600 1.25rem Georgia, serif; }
+  .drop span { color: var(--muted); font-size: .9rem; }
+  #status { min-height: 3.5rem; margin: 1.5rem 0; white-space: pre-wrap; }
+  #status a { display: inline-block; padding: .8rem 1.6rem; border-radius: 8px; background: linear-gradient(#e8bd76, #b98339); color: #1d1208; font-weight: 700; text-decoration: none; box-shadow: 0 6px 20px #0008; }
+  #status a:hover { filter: brightness(1.1); }
+  footer { color: var(--muted); font-size: .8rem; }
+  @media (prefers-reduced-motion: reduce) { .drop { transition: none; } .drop:hover { transform: none; } }
+</style>
+<header><img src="https://cdn.cloudflare.steamstatic.com/steam/apps/1527950/logo.png" alt="Wartales"></header>
+<main>
+  <h1>De la coop à la route en solitaire</h1>
+  <p class="sub">Convertissez une sauvegarde coopérative en partie solo.</p>
+  <label class="drop" id="drop">
+    <input type="file" id="file" accept=".dat">
+    <strong>Déposez votre sauvegarde ici</strong>
+    <span>ou cliquez pour choisir un fichier .dat</span>
+  </label>
+  <p id="status" role="status"></p>
+  <footer>Le fichier est traité dans votre navigateur, rien n'est envoyé.<br>
+  Outil non officiel. Illustrations Wartales © Shiro Games.</footer>
+</main>
+<script>
+const MAGIC = 0xCAFECAFE;
+
+// XOR involutif sur des mots LE de 4 octets (le reste < 4 octets est inchangé), en place
+function cypher(buf) {
+  const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  for (let p = 0; p + 4 <= buf.length; p += 4)
+    v.setUint32(p, v.getUint32(p, true) ^ p ^ MAGIC, true);
+  return buf;
+}
+
+async function makeSignature(data) {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-1", data));
+  const v = new DataView(h.buffer);
+  for (const k of [0, 4, 8]) v.setUint32(k, v.getUint32(k, true) ^ v.getUint32(k + 8, true), true);
+  return h;
+}
+
+// Renvoie des copies des 3 blocs
+function parse(raw) {
+  if (String.fromCharCode(...raw.subarray(0, 3)) !== "WTA") throw Error("Ce n'est pas une sauvegarde Wartales.");
+  const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  const chunks = [];
+  let pos = 4;
+  while (pos + 4 <= raw.length) {
+    const n = v.getInt32(pos, true);
+    if (n < 0 || pos + 4 + n > raw.length) break;
+    chunks.push(raw.slice(pos + 4, pos + 4 + n));
+    pos += 4 + n;
+  }
+  if (pos !== raw.length || chunks.length !== 3) throw Error("Structure inattendue : fichier tronqué ou corrompu.");
+  return { magic: raw.slice(0, 4), chunks };
+}
+
+const inflate = async data =>
+  new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+async function convert(raw) {
+  const { magic, chunks } = parse(raw);
+  const [hdr, sig, bodyZ] = chunks.map(cypher);
+
+  // la signature doit correspondre au corps avant toute modification
+  if (!same(await makeSignature(await inflate(bodyZ)), sig))
+    throw Error("Signature invalide : fichier incorrect ou corrompu.");
+
+  // latin1 : un octet = un caractère, les positions restent valables
+  const text = new TextDecoder("latin1").decode(hdr);
+  const i = text.indexOf("y5:multi");
+  if (i === -1) throw Error("Champ `multi` absent : ce n'est pas un en-tête de sauvegarde.");
+  const start = i + "y5:multi".length;
+  if (text[start] === "n") throw Error("Cette sauvegarde est déjà en solo.");
+  const j = text.indexOf("y9:noScaling", start);
+  if (j === -1) throw Error("Champ suivant `multi` introuvable : en-tête inattendu.");
+
+  const newHdr = new Uint8Array([...hdr.subarray(0, start), "n".charCodeAt(0), ...hdr.subarray(j)]);
+  const parts = [magic];
+  for (const c of [newHdr, sig, bodyZ]) {
+    const len = new Uint8Array(4);
+    new DataView(len.buffer).setInt32(0, c.length, true);
+    parts.push(len, cypher(c));
+  }
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+
+if (typeof document !== "undefined") {
+  const input = document.getElementById("file");
+  const status = document.getElementById("status");
+  const run = async file => {
+    if (!file) return;
+    status.textContent = "Conversion…";
+    try {
+      const out = await convert(new Uint8Array(await file.arrayBuffer()));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([out]));
+      a.download = file.name.replace(/\.dat$/i, "") + "_solo.dat";
+      a.textContent = "Télécharger " + a.download;
+      status.replaceChildren(a);
+    } catch (e) {
+      status.textContent = "Erreur : " + e.message;
+    }
+  };
+  input.onchange = () => { run(input.files[0]); input.value = ""; };
+  // toute la page accepte le dépôt, sinon un fichier lâché à côté remplace la page
+  const drop = document.getElementById("drop");
+  addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  addEventListener("dragleave", e => { if (!e.relatedTarget) drop.classList.remove("over"); });
+  addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); run(e.dataTransfer.files[0]); });
+}
+</script>
+</html>
