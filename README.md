@@ -1,36 +1,36 @@
-# Wartales : coop vers solo
+# Wartales: co-op to solo
 
-Convertit une sauvegarde coopérative de [Wartales](https://store.steampowered.com/app/1527950/) en sauvegarde solo.
+Converts a co-op [Wartales](https://store.steampowered.com/app/1527950/) save into a single-player save.
 
-**En ligne : https://jswale.github.io/wartales-save/**
+**Online: https://jswale.github.io/wartales-save/**
 
-## Utilisation
+## Usage
 
-1. **Gardez une copie** de votre sauvegarde d'origine.
-2. Ouvrez la page, déposez votre fichier `.dat` (ou cliquez pour le choisir).
-3. Téléchargez le fichier `…_solo.dat`.
-4. Placez-le dans le dossier des sauvegardes du jeu, à côté de l'original.
+1. **Keep a copy** of your original save.
+2. Open the page and drop your `.dat` file (or click to choose it).
+3. Download the `…_solo.dat` file.
+4. Put it in the game's save folder, next to the original.
 
-La conversion se fait entièrement dans votre navigateur : la sauvegarde n'est envoyée nulle part. Un navigateur récent est nécessaire.
+The conversion runs entirely in your browser: your save is never uploaded. A recent browser is required.
 
-## En ligne de commande
+## Command line
 
-Le même traitement existe en Python 3, sans dépendance :
+The same process is available in Python 3, with no dependencies:
 
 ```sh
-python convert.py ma_sauvegarde.dat [sortie.dat]
+python convert.py my_save.dat [output.dat]
 ```
 
-## Fonctionnement
+## How it works
 
-Le fichier (format `WTA`) contient trois blocs chiffrés par un XOR par mots de 4 octets : l'en-tête, la signature et le corps compressé (zlib). L'outil :
+The file (`WTA` format) holds three chunks scrambled with a 4-byte word XOR: the header, the signature and the zlib-compressed body. The tool:
 
-1. déchiffre les blocs et vérifie que la signature (dérivée de SHA-1) correspond au corps ;
-2. remplace dans l'en-tête le champ `multi` (la liste des joueurs) par `n` (nul), la façon dont le jeu marque une partie solo ;
-3. rechiffre et réassemble le fichier. Le corps et la signature ne sont pas modifiés.
+1. decodes the chunks and checks that the signature (derived from SHA-1) matches the body;
+2. replaces the header's `multi` field (the player list) with `n` (null), which is how the game marks a single-player save;
+3. re-encodes and reassembles the file. The body and signature are not modified.
 
-Une sauvegarde déjà solo, corrompue ou au format inattendu est refusée avec un message.
+A save that is already single-player, corrupt or in an unexpected format is rejected with a message.
 
-## Mentions
+## Disclaimer
 
-Outil non officiel, sans lien avec Shiro Games. Wartales et ses illustrations (chargées depuis les serveurs de Steam) appartiennent à © Shiro Games. Utilisez-le à vos risques.
+Unofficial tool, not affiliated with Shiro Games. Wartales and its artwork (loaded from Steam's servers) belong to © Shiro Games. Use at your own risk.

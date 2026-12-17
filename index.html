@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wartales : coop vers solo</title>
+<title>Wartales: co-op to solo</title>
 <style>
   :root { --gold: #d9a75f; --ink: #efe3cd; --muted: #b3a58d; --bg: #120d0a; }
   * { box-sizing: border-box; }
@@ -29,21 +29,21 @@
 </style>
 <header><img src="https://cdn.cloudflare.steamstatic.com/steam/apps/1527950/logo.png" alt="Wartales"></header>
 <main>
-  <h1>De la coop à la route en solitaire</h1>
-  <p class="sub">Convertissez une sauvegarde coopérative en partie solo.</p>
+  <h1>From co-op to the lone road</h1>
+  <p class="sub">Turn a co-op save into a single-player game.</p>
   <label class="drop" id="drop">
     <input type="file" id="file" accept=".dat">
-    <strong>Déposez votre sauvegarde ici</strong>
-    <span>ou cliquez pour choisir un fichier .dat</span>
+    <strong>Drop your save here</strong>
+    <span>or click to choose a .dat file</span>
   </label>
   <p id="status" role="status"></p>
-  <footer>Le fichier est traité dans votre navigateur, rien n'est envoyé.<br>
-  Outil non officiel. Illustrations Wartales © Shiro Games.</footer>
+  <footer>Your file is processed in your browser; nothing is uploaded.<br>
+  Unofficial tool. Wartales artwork © Shiro Games.</footer>
 </main>
 <script>
 const MAGIC = 0xCAFECAFE;
 
-// XOR involutif sur des mots LE de 4 octets (le reste < 4 octets est inchangé), en place
+// In-place XOR involution over 4-byte LE words (tail < 4 bytes untouched)
 function cypher(buf) {
   const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   for (let p = 0; p + 4 <= buf.length; p += 4)
@@ -58,9 +58,9 @@ async function makeSignature(data) {
   return h;
 }
 
-// Renvoie des copies des 3 blocs
+// Returns copies of the 3 chunks
 function parse(raw) {
-  if (String.fromCharCode(...raw.subarray(0, 3)) !== "WTA") throw Error("Ce n'est pas une sauvegarde Wartales.");
+  if (String.fromCharCode(...raw.subarray(0, 3)) !== "WTA") throw Error("This is not a Wartales save.");
   const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   const chunks = [];
   let pos = 4;
@@ -70,7 +70,7 @@ function parse(raw) {
     chunks.push(raw.slice(pos + 4, pos + 4 + n));
     pos += 4 + n;
   }
-  if (pos !== raw.length || chunks.length !== 3) throw Error("Structure inattendue : fichier tronqué ou corrompu.");
+  if (pos !== raw.length || chunks.length !== 3) throw Error("Unexpected layout: truncated or corrupt file.");
   return { magic: raw.slice(0, 4), chunks };
 }
 
@@ -83,18 +83,18 @@ async function convert(raw) {
   const { magic, chunks } = parse(raw);
   const [hdr, sig, bodyZ] = chunks.map(cypher);
 
-  // la signature doit correspondre au corps avant toute modification
+  // the signature must match the body before anything is changed
   if (!same(await makeSignature(await inflate(bodyZ)), sig))
-    throw Error("Signature invalide : fichier incorrect ou corrompu.");
+    throw Error("Signature mismatch: wrong or corrupt file.");
 
-  // latin1 : un octet = un caractère, les positions restent valables
+  // latin1: one byte = one character, so offsets stay valid
   const text = new TextDecoder("latin1").decode(hdr);
   const i = text.indexOf("y5:multi");
-  if (i === -1) throw Error("Champ `multi` absent : ce n'est pas un en-tête de sauvegarde.");
+  if (i === -1) throw Error("No `multi` field: this is not a save header.");
   const start = i + "y5:multi".length;
-  if (text[start] === "n") throw Error("Cette sauvegarde est déjà en solo.");
+  if (text[start] === "n") throw Error("This save is already single-player.");
   const j = text.indexOf("y9:noScaling", start);
-  if (j === -1) throw Error("Champ suivant `multi` introuvable : en-tête inattendu.");
+  if (j === -1) throw Error("Field after `multi` not found: unexpected header.");
 
   const newHdr = new Uint8Array([...hdr.subarray(0, start), "n".charCodeAt(0), ...hdr.subarray(j)]);
   const parts = [magic];
@@ -111,20 +111,20 @@ if (typeof document !== "undefined") {
   const status = document.getElementById("status");
   const run = async file => {
     if (!file) return;
-    status.textContent = "Conversion…";
+    status.textContent = "Converting…";
     try {
       const out = await convert(new Uint8Array(await file.arrayBuffer()));
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([out]));
       a.download = file.name.replace(/\.dat$/i, "") + "_solo.dat";
-      a.textContent = "Télécharger " + a.download;
+      a.textContent = "Download " + a.download;
       status.replaceChildren(a);
     } catch (e) {
-      status.textContent = "Erreur : " + e.message;
+      status.textContent = "Error: " + e.message;
     }
   };
   input.onchange = () => { run(input.files[0]); input.value = ""; };
-  // toute la page accepte le dépôt, sinon un fichier lâché à côté remplace la page
+  // the whole page accepts drops, otherwise a file dropped outside replaces the page
   const drop = document.getElementById("drop");
   addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
   addEventListener("dragleave", e => { if (!e.relatedTarget) drop.classList.remove("over"); });
